@@ -1,57 +1,79 @@
-# Kiến trúc prototype
+# Kiến trúc ứng dụng Piano God
 
-## Tổng quan
+Ứng dụng dùng React làm lớp giao diện và Vite làm dev server/build tool. Mã được chia theo tính năng để các phần player và sheet composer có thể phát triển độc lập.
+
+## Cấu trúc thư mục
 
 ```text
-Piano MIDI ── Web MIDI API ──┐
-                             ├── src/main.js ── AudioWorklet message ── sfizz (WASM)
-File .mid ── MIDI parser ────┘                                  │
-                                                                └── Web Audio output
+src/
+├── main.jsx                         # Khởi tạo React root
+├── app.css                          # Style của application shell
+├── shared/
+│   └── toast.js                     # Thông báo dùng chung
+└── features/
+    ├── player/
+    │   ├── PlayerFeature.jsx        # Component, ref và lifecycle player
+    │   ├── PlayerView.jsx           # Giao diện player
+    │   └── playerController.js      # MIDI, bàn phím, Web Audio và SFZ
+    └── composer/
+        ├── ComposerView.jsx       # Giao diện sheet composer
+        └── composerController.js   # Mô hình sheet, SVG, MusicXML và lưu trữ
 ```
 
-- `index.html`, `styles.css`: giao diện xám trắng theo phong cách piano.
-- `src/main.js`: giao tiếp MIDI, bàn phím ảo, đọc file MIDI format 0/1, lập lịch note và điều khiển UI.
-- `sfizz/`: checkout upstream `sfizz-webaudio`, bao gồm demo, adapter AudioWorklet và submodule sfizz C++.
-- `sfizz/sfizz-processor.js`: nhận note-on, note-off, CC và gọi synthesizer trong AudioWorklet.
-- `sfizz/build/sfizz.wasm.js`: artifact Emscripten cần build tại máy.
-- `assets/fonts/`: font Averta dùng bởi giao diện và trang tài liệu HTML.
-- `documents/`: hướng dẫn build, luồng dữ liệu, giới hạn và đề xuất bước tiếp.
+Các thư mục gốc khác:
 
-Prototype hiện pin checkout upstream `sfizz-webaudio` tại commit `e29620b9e0720eb1eb48f225e4a2f7a9031b75b9`; submodule sfizz C++ ở commit `0b3aaa8cedb0d732fb15820db7eda2c841657d2d`.
+- `index.html`: trang HTML tối thiểu để mount React.
+- `styles.css`: design system và style cho player/composer.
+- `vite.config.js`: cấu hình React/Vite và chép runtime của sfizz vào bản build.
+- `sfizz/`: mã nguồn và WebAudio adapter của sfizz, được giữ riêng khỏi mã ứng dụng.
+- `assets/`: font và tài sản tĩnh.
 
-## Luồng soạn sheet
+## Ranh giới giữa React và engine
 
-1. Nút **Sheet composer** chuyển sang màn hình soạn mà không rời player.
-2. Người dùng chọn trường độ, khóa Sol/tay phải hoặc khóa Fa/tay trái, loại nốt/dấu lặng và dấu hóa; nhấp vào vị trí trong khuông để đặt event vào ô nhịp/phách gần nhất.
-3. Công cụ chú thích thêm text, mũi tên hoặc vòng tròn lên vị trí nhấp. Chú thích lưu theo ô nhịp, phách và độ lệch dọc trong hệ khuông.
-4. Sheet được vẽ thành SVG, tự lưu trong localStorage. JSON lưu đầy đủ mô hình nội bộ; MusicXML 4.0 nhập/xuất phần score piano MVP để trao đổi với phần mềm ký âm.
-5. Nút **Xuất PDF** mở hộp thoại Print của trình duyệt. Chọn “Save as PDF”.
+`App` quản lý điều hướng giữa hai feature view. Mỗi feature có component JSX riêng. Component sở hữu ref và lifecycle; controller nhận root element sau khi React render xong. Controller chỉ truy vấn DOM trong feature của nó; các API bắt buộc phải imperative như AudioWorklet và SVG được giữ trong controller tương ứng. Controller giữ các tác vụ cần API trình duyệt hoặc tương tác SVG chi tiết: audio chỉ được khởi tạo sau thao tác của người dùng, MIDI được đọc/lập lịch trong trình duyệt, còn sheet được vẽ và lưu tại chỗ.
 
-Mô hình sự kiện nốt gồm `measure`, `beat`, `staff`, `step`, `duration`, `kind`, `accidental`. Chú thích gồm `type`, `measure`, `beat`, `offsetY`, `text`. MusicXML export tạo `score-partwise` với một piano part, hai staves và `divisions=4`; các nốt cùng thời điểm trong cùng khuông được viết thành chord, các đoạn bè chồng lấp được tách voice. Mô hình nội bộ vẫn giữ đơn giản; chưa mã hóa nhịp phức hợp, chùm ba, dotted notes, tie/slur hay các ký hiệu nâng cao.
+Cách chia này cô lập mã theo tính năng và là bước chuyển để đưa state tương tác dần vào React hooks/components. Khi bổ sung tính năng mới, đặt UI trong feature tương ứng; các hàm dùng chung như thông báo nên nằm trong `shared/`. Tránh đặt logic feature mới vào `main.jsx`.
 
-## Luồng MIDI live
+## Chạy và build
 
-1. Người dùng bấm **Kết nối MIDI**; trình duyệt yêu cầu quyền MIDI.
-2. `requestMIDIAccess()` liệt kê input. Các sự kiện Note On/Off được đổi thành message gửi tới AudioWorklet.
-3. Control Change được gửi cho engine; CC64 cũng bật/tắt chỉ báo sustain trên UI.
-4. sfizz render audio thành hai kênh output của AudioWorklet rồi Web Audio phát ra thiết bị âm thanh.
+```sh
+npm install
+npm run dev
+```
 
-Web MIDI yêu cầu secure context. `localhost` được coi là môi trường phát triển an toàn; khi deploy cần HTTPS. Hỗ trợ trình duyệt không đồng đều, nên prototype ưu tiên Chrome desktop.
+Mở địa chỉ Vite in ra ở terminal (mặc định `http://localhost:8000`). Để build giao diện:
 
-## Luồng phát file MIDI
+```sh
+npm run build
+npm run preview
+```
 
-1. File được đọc cục bộ trong trình duyệt; không upload lên server.
-2. Parser đọc header/tracks, PPQN, tempo meta event, note và sustain CC.
-3. Events được đổi thành thời điểm mili giây và phát bằng timer; thanh tiến trình và tempo slider phản ánh playback.
-4. File format 0/1 được hỗ trợ ở mức thử nghiệm. Parser chưa phải thư viện MIDI đầy đủ và chưa xử lý hết mọi meta/system event.
+SFizz cần artifact WebAssembly được build riêng bằng `npm run build:sfizz` theo [SETUP.md](./SETUP.md). `vite.config.js` chép `sfizz-processor.js`, `sfizz-node.js`, tiện ích và artifact `sfizz/build/` vào `dist/sfizz/` khi có sẵn.
 
-## Luồng cấu hình tiếng
+## Luồng dữ liệu chính
 
-1. Nút chọn `.sfz` đọc nội dung văn bản.
-2. App gửi SFZ string tới AudioWorklet.
-3. `SfizzWrapper::loadSfzString` trong upstream nạp cấu hình cho engine.
-4. Prototype chỉ tin cậy SFZ generator hoặc dữ liệu mẫu nhúng. Sample paths như `Samples/A4v1.flac` cần file system ảo chứa đúng các file mà browser build hiện chưa cung cấp.
+### Phát MIDI
 
-## Ranh giới app / upstream
+```text
+MIDI file / đàn MIDI / bàn phím ảo
+                ↓
+      playerController.js
+                ↓
+       sfizz AudioWorklet
+                ↓
+        Web Audio output
+```
 
-Ứng dụng riêng nằm ở root (`src`, `styles`, `documents`). Mã upstream được giữ nguyên trong `sfizz/` để tiện theo dõi nguồn, license, build flags và cập nhật. Nếu phải fork engine hoặc thêm support nạp sample, nên ghi patch riêng trong tài liệu và cân nhắc pin commit thay vì sửa âm thầm upstream.
+### Soạn sheet
+
+```text
+Điều khiển người dùng
+          ↓
+ composerController.js
+          ↓
+ mô hình note/annotation
+          ↓
+ SVG sheet ↔ localStorage / JSON / MusicXML / print PDF
+```
+
+Dữ liệu MIDI, audio và sheet ở nguyên trong trình duyệt trong prototype này.

@@ -27,7 +27,7 @@
 .keyboard-svg .piano-key-white.is-active rect{fill:#e9d8d5}
 .keyboard-svg .piano-key-black rect{fill:#22231f;stroke:#11120f;stroke-width:.045}
 .keyboard-svg .piano-key-black.is-active rect{fill:#9d3d36}
-.keyboard-svg text{fill:#8f9089;font:3.6px Averta,Arial,sans-serif;text-anchor:middle;pointer-events:none}
+.keyboard-note-labels{position:absolute;inset:0;z-index:3;pointer-events:none}.keyboard-note-label{position:absolute;bottom:5px;transform:translateX(-50%);color:#8f9089;font:8px Averta,Arial,sans-serif;white-space:nowrap}
 .annotation-textbox{cursor:grab;touch-action:none}
 .annotation-textbox.dragging{cursor:grabbing}
 .annotation-textbox-shape{fill:#fff;stroke:#9d3d36;stroke-width:1;stroke-dasharray:3 2}
