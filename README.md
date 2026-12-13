@@ -1,6 +1,6 @@
 # Piano God Front-end prototype
 
-Prototype web phát MIDI trực tiếp bằng [sfizz WebAudio](https://github.com/sfztools/sfizz-webaudio). Mã upstream được giữ tách biệt trong thư mục [`sfizz/`](./sfizz/); ứng dụng và tài liệu ở thư mục gốc.
+Prototype React + Vite phát MIDI trực tiếp bằng [sfizz WebAudio](https://github.com/sfztools/sfizz-webaudio). Mã upstream được giữ tách biệt trong thư mục [`sfizz/`](./sfizz/); ứng dụng và tài liệu ở thư mục gốc.
 
 ## Tính năng trong prototype
 
@@ -16,18 +16,19 @@ Prototype web phát MIDI trực tiếp bằng [sfizz WebAudio](https://github.co
 
 ## Khởi chạy
 
-Trước tiên build engine theo [`documents/SETUP.md`](./documents/SETUP.md), sau đó tại thư mục này chạy:
+Cài dependencies và chạy dev server:
 
 ```sh
+npm install
 npm run dev
 ```
 
-Mở <http://localhost:8000>. Cần thao tác “Bật audio” trước để trình duyệt cho phép khởi tạo âm thanh. Kết nối MIDI trực tiếp cần trình duyệt hỗ trợ Web MIDI; nên thử Chrome desktop.
+Mở địa chỉ Vite in ra ở terminal (mặc định <http://localhost:8000>). Trước khi phát tiếng, build engine theo [`documents/SETUP.md`](./documents/SETUP.md). Cần thao tác “Bật audio” trước để trình duyệt cho phép khởi tạo âm thanh. Kết nối MIDI trực tiếp cần trình duyệt hỗ trợ Web MIDI; nên thử Chrome desktop.
 
 ## Tài liệu
 
 - [Hướng dẫn cài đặt và build engine](./documents/SETUP.md)
-- [Kiến trúc và luồng dữ liệu](./documents/ARCHITECTURE.md)
+- [Kiến trúc React và luồng dữ liệu](./documents/ARCHITECTURE.md)
 - [Hướng dẫn trình soạn sheet](./documents/SHEET_COMPOSER.md)
 - [Phạm vi, giới hạn và việc cần làm tiếp](./documents/LIMITATIONS.md)
 - [Thư viện và tài sản bên thứ ba](./documents/THIRD_PARTY.md)
