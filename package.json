@@ -1,0 +1,10 @@
+{
+  "name": "piano-god-front-end-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Piano playback prototype using sfizz WebAudio",
+  "scripts": {
+    "dev": "python3 -m http.server 8000",
+    "build:sfizz": "cd sfizz && mkdir -p build && cd build && emcmake cmake -DCMAKE_BUILD_TYPE=Release .. && cmake --build . --parallel"
+  }
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Piano God · Tài liệu prototype</title>
+  <style>
+    @font-face{font-family:Averta;src:url('../assets/fonts/AvertaStd-Regular.otf')}@font-face{font-family:Averta;src:url('../assets/fonts/AvertaStd-Semibold.otf');font-weight:600}
+    body{margin:0;background:#f3f3f0;color:#292a26;font:16px Averta,system-ui,sans-serif}.wrap{max-width:820px;margin:56px auto;padding:0 24px}.label{font-size:11px;letter-spacing:1.3px;color:#92938c;font-weight:600}h1{font-size:34px;margin:10px 0}p{line-height:1.65;color:#696a64}.docs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:28px}.docs a{display:block;background:white;border:1px solid #e6e6e0;border-radius:9px;padding:18px;color:#292a26;text-decoration:none}.docs a:hover{border-color:#9d3d36}.docs strong{display:block;margin-bottom:7px}.docs span{font-size:13px;color:#777871;line-height:1.5}.note{margin-top:24px;padding:14px;border-radius:7px;background:#f8f7f2;color:#77715d;font-size:13px;line-height:1.6}@media(max-width:600px){.docs{grid-template-columns:1fr}.wrap{margin-top:32px}}
+  </style>
+</head>
+<body><main class="wrap"><div class="label">PIANO GOD · PROTOTYPE 0.1</div><h1>Tài liệu dự án</h1><p>Hướng dẫn chạy prototype, hiểu cách kết nối sfizz WebAudio và biết rõ phần nào đã có, phần nào còn cần phát triển.</p><nav class="docs">
+  <a href="../README.md"><strong>Tổng quan dự án</strong><span>Mục tiêu, tính năng và khởi chạy nhanh.</span></a>
+  <a href="SETUP.md"><strong>Cài đặt và build engine</strong><span>Chuẩn bị Emscripten, build WebAssembly, chạy trên localhost.</span></a>
+  <a href="ARCHITECTURE.md"><strong>Kiến trúc</strong><span>Luồng MIDI, Web Audio, sfizz và sơ đồ thư mục.</span></a>
+  <a href="SHEET_COMPOSER.md"><strong>Trình soạn sheet</strong><span>Thêm nốt, chú thích, MusicXML, lưu JSON và xuất PDF.</span></a>
+  <a href="LIMITATIONS.md"><strong>Phạm vi và giới hạn</strong><span>Hỗ trợ MIDI/SFZ, Salamander, rủi ro kỹ thuật và lộ trình tiếp theo.</span></a>
+  <a href="THIRD_PARTY.md"><strong>Thư viện và tài sản bên thứ ba</strong><span>Nguồn, license và lưu ý khi phân phối sound bank/font.</span></a>
+</nav><div class="note">Các trang Markdown sử dụng font Averta Std CY khi trình xem có font này; trang HTML này tải font Averta từ thư mục assets của project.</div></main></body></html>
