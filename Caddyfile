@@ -1,0 +1,22 @@
+{
+    admin off
+    persist_config off
+}
+
+:8080 {
+    encode gzip
+    @api path /health /hello /docs /openapi.json /midi/upload /midi/upload/
+    handle @api {
+        request_body {
+            max_size 135MB
+        }
+        reverse_proxy piano-api:8000 {
+            header_up Host localhost
+        }
+    }
+    handle {
+        root * /srv
+        header /sfizz/* Cache-Control "no-cache"
+        file_server
+    }
+}
