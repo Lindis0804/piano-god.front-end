@@ -1,3 +1,6 @@
+import { pianoVoices } from './pianoVoices.js';
+import SoundControls, { PercentControl } from './SoundControls.jsx';
+
 export default function PlayerView() {
   return (
     <>
@@ -31,7 +34,7 @@ export default function PlayerView() {
                       <div className="keyboard-label"><span>VIRTUAL KEYBOARD</span><span>Nhấn phím đàn hoặc dùng hàng phím <kbd>A</kbd>–<kbd>J</kbd></span></div>
                       <div id="keyboard" className="keyboard" aria-label="Piano keyboard"></div>
                     </div>
-                    <div className="pedal-row"><span className="pedal-indicator" id="pedal-indicator"></span><span>Sustain pedal</span><kbd>CC 64</kbd></div>
+                    <SoundControls />
                   </article>
       
                   <article className="card midi-card">
@@ -48,7 +51,7 @@ export default function PlayerView() {
                     <div className="transport">
                       <button id="play-midi" className="button button-primary" disabled={true}>▶ Phát MIDI</button>
                       <button id="stop-midi" className="button button-secondary" disabled={true}>■ Dừng</button>
-                      <label className="tempo-control">Tempo <input id="tempo" type="range" min="50" max="150" defaultValue="100" /><span id="tempo-value">100%</span></label>
+                      <PercentControl className="tempo-control" id="tempo" label="Tempo" min={50} max={150} initial={100} />
                     </div>
                     <div className="timeline"><div className="timeline-fill" id="timeline-fill"></div></div>
                   </article>
@@ -56,17 +59,25 @@ export default function PlayerView() {
       
                 <div className="right-column">
                   <article className="card sound-card">
-                    <div className="card-heading compact"><div><div className="eyebrow">SOUND ENGINE</div><h2>SFZ instrument</h2></div><span className="tag">sfizz · WebAssembly</span></div>
-                    <div className="instrument-visual"><div className="sound-wave"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div className="instrument-name"><strong>sfizz WebAudio</strong><span>Instrument mặc định: Salamander Grand Piano Lite</span></div></div>
-                    <label className="field-label" htmlFor="salamander-voice">Biến thể piano</label>
-                    <select id="salamander-voice" className="text-field">
-                      <option value="natural">Natural · cao độ tự nhiên</option>
-                      <option value="retuned">Retuned · cao độ đã chỉnh</option>
+                    <div className="card-heading compact"><div><div className="eyebrow">SOUND ENGINE</div><h2>Tiếng đàn</h2></div><span className="tag">sfizz · WebAssembly</span></div>
+                    <div className="instrument-visual">
+                      <div className="sound-wave" aria-hidden="true">{Array.from({ length: 15 }, (_, i) => <span key={i} />)}</div>
+                      <div className="instrument-name">
+                        <strong id="instrument-name">{pianoVoices.natural.name}</strong>
+                        <span id="instrument-status" role="status">{pianoVoices.natural.detail}</span>
+                      </div>
+                    </div>
+                    <label className="field-label" htmlFor="salamander-voice">Bộ tiếng piano</label>
+                    <select id="salamander-voice" className="text-field" aria-describedby="instrument-description">
+                      {Object.entries(pianoVoices).map(([id, voice]) =>
+                        <option key={id} value={id}>{voice.name}</option>
+                      )}
+                      <option value="custom" hidden>SFZ tùy chỉnh</option>
                     </select>
+                    <div className="notice"><span>ⓘ</span><p id="instrument-description">{pianoVoices.natural.description}</p></div>
                     <label className="field-label" htmlFor="sfz-file">Tải file cấu hình .sfz</label>
                     <div className="sfz-upload"><input id="sfz-file" type="file" accept=".sfz,text/plain" /><span>Chỉ hỗ trợ generator hoặc sample nhúng trong prototype này.</span></div>
                     <div className="engine-metrics"><div><span>SFZ regions</span><strong id="region-count">—</strong></div><div><span>Voices đang phát</span><strong id="voice-count">0</strong></div></div>
-                    <div className="notice"><span>ⓘ</span><p>List chọn hai biến thể Natural và Retuned. Bản Lite nhúng 30 sample gốc ở một mức velocity; các lớp pedal, hammer và string resonance chưa được tích hợp.</p></div>
                   </article>
       
                   <article className="card export-card">

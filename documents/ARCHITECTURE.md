@@ -57,12 +57,22 @@ SFizz cần artifact WebAssembly được build riêng bằng `npm run build:sfi
 ```text
 MIDI file / đàn MIDI / bàn phím ảo
                 ↓
-      playerController.js
+      playerController.js (velocity, pedal CC64)
                 ↓
        sfizz AudioWorklet
                 ↓
+   Trộn tín hiệu gốc và reverb stereo
+                ↓
         Web Audio output
 ```
+
+`SoundControls.jsx` hiển thị các điều khiển. `playbackEffects.js` điều chỉnh lực trước khi gửi Note On, tạo sự kiện pedal riêng cho file thiếu CC64 và trộn reverb bằng ConvolverNode. Bản gốc và lịch pedal bổ sung được tách riêng để có thể đổi chế độ khi phát. Phím ảo và đàn MIDI trực tiếp dùng chung đường âm thanh.
+
+### Bộ tiếng piano
+
+`src/features/player/pianoVoices.js` lưu các lựa chọn và ánh xạ SFZ. Salamander dùng mẫu có sẵn trong WASM. Vite đóng gói Steinway B thành các URL Ogg riêng. Trình duyệt chỉ tải mẫu Steinway khi bật âm thanh với bộ này hoặc chuyển sang bộ này. Mỗi lần có tối đa 8 yêu cầu song song.
+
+Controller chuyển các bộ đệm qua MessagePort. Worklet giữ mẫu nén trong hệ thống file của Emscripten cho cả phiên, giải phóng bộ phát cũ rồi khởi tạo lại SfizzWrapper để tránh giữ hai bộ PCM cùng lúc. Controller chờ sfizz xác nhận số vùng trước khi bắt đầu phát MIDI. Hai đầu ra mono của node được ghép thành tín hiệu stereo.
 
 ### Soạn sheet
 

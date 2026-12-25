@@ -9,8 +9,9 @@
 
 ## Những gì chưa làm
 
-- **Chỉ phát Salamander Lite.** Prototype nhúng 30 sample sustain `v8` (~44 MB) ở một velocity layer và ánh xạ chúng lên dải piano 88 phím. Danh sách chọn có hai biến thể từ SFZ gốc: Natural (cao độ không dịch) và Retuned (giữ lại các giá trị tuning theo từng sample root). Bản đầy đủ có 641 sample files (~1.4 GB), nhiều lớp velocity, release/pedal/resonance và một số ARIA extensions; các phần đó chưa được tích hợp. Bản Lite có attribution/license trong `sfizz/assets/salamander-lite/`.
-- Chưa nhập trực tiếp `.zip`/thư mục sound bank; chưa quản lý nhiều bank hay quota dung lượng.
+- **Salamander Lite.** Prototype nhúng 30 sample sustain `v8` (~44 MB) ở một velocity layer và ánh xạ chúng lên dải piano 88 phím. Danh sách chọn có hai biến thể từ SFZ gốc: Natural (cao độ không dịch) và Retuned (giữ lại các giá trị tuning theo từng sample root). Bản đầy đủ có 641 sample files (~1.4 GB), nhiều lớp velocity, release/pedal/resonance và một số ARIA extensions; các phần đó chưa được tích hợp. Bản Lite có attribution/license trong `sfizz/assets/salamander-lite/`.
+- **Steinway B.** Dùng 42 nốt gốc, mỗi nốt có 3 mức lực phím. Mẫu ngân tối đa 10 giây, ngắn hơn ở quãng cao. CC64 điều khiển sustain của sfizz. Chưa dùng bản thu đạp pedal hoặc tiếng nhả phím riêng.
+- Chưa nhập trực tiếp `.zip`/thư mục sound bank; chưa quản lý thư viện do người dùng tải lên.
 - Chưa xuất MIDI đã chỉnh sửa, WAV hoặc MP4.
 - Trình soạn sheet hiện là MVP SVG riêng: cố định nhịp 4/4, một hệ khuông piano mỗi 4 ô nhịp, hỗ trợ vài trường độ và dấu hóa cơ bản. Có import/export MusicXML 4.0 `score-partwise`, nhưng chưa hỗ trợ `.mxl`, `score-timewise`, nhiều part, nhịp khác 4/4, dotted notes, tuplets, tie/slur, dynamics, articulations hay dàn trang nhiều trang.
 - MIDI parser là mã prototype; chưa có support mọi loại MIDI event, SMPTE timing, tempo ramp, markers, lyric, program change và định tuyến track/channel.
