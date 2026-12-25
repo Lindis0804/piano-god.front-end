@@ -4,6 +4,8 @@
 !assets/
 !assets/fonts/
 !assets/fonts/*.otf
+!assets/steinway-b/
+!assets/steinway-b/*.ogg
 !sfizz/
 !sfizz/**
 **/.git

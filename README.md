@@ -6,7 +6,8 @@ Prototype React + Vite phát MIDI trực tiếp bằng [sfizz WebAudio](https://
 
 - Bàn phím ảo, phím máy tính và nhận sự kiện từ đàn MIDI qua Web MIDI API.
 - Đọc MIDI Standard Format 0/1, hiển thị số track/nốt/thời lượng, phát và đổi tốc độ.
-- Phát MIDI bằng sfizz WebAudio với Salamander Grand Piano Lite (30 sample roots, một velocity layer) và chọn hai biến thể Natural/Retuned.
+- Chọn bộ tiếng trong **Tiếng đàn → Bộ tiếng piano**. Salamander Lite Natural là mặc định, bên cạnh Retuned và Steinway B Grand Piano (126 mẫu stereo, 3 mức lực phím).
+- Chỉnh velocity, reverb stereo và sustain pedal khi nghe. Nút **Ấm và mềm** đặt velocity 75%, reverb 20% và thêm pedal theo nhịp cho file thiếu CC64. **Đặt lại** khôi phục thông số gốc.
 - Nạp văn bản cấu hình `.sfz` cho generator hoặc sample nhúng.
 - Hiển thị số region và số voice do sfizz báo về.
 - Soạn sheet piano prototype với grand staff (khóa Sol/Fa), nốt, dấu lặng, trường độ, tempo và hóa biểu cơ bản.

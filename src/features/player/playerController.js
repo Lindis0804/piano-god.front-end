@@ -1,3 +1,5 @@
+import { pianoVoices, fetchSteinwaySamples } from './pianoVoices.js';
+import { scaledVelocity, connectReverb, autoPedalEvents, pedalValue } from './playbackEffects.js';
 import { toast } from '../../shared/toast.js';
 
 let rootElement;
@@ -5,8 +7,17 @@ const $ = (selector) => rootElement.querySelector(selector);
 const app = {
   context: null,
   gain: null,
+  setReverb: null,
+  velocity: 100,
+  pedalMode: 'original',
+  pedal: { recorded: 0, automatic: 0, manual: 0, live: 0 },
+  pedalOutput: 0,
   synth: null,
   audioInitPromise: null,
+  currentVoice: null,
+  pendingLoad: null,
+  steinwayMounted: false,
+  loading: false,
   midiAccess: null,
   midi: null,
   playing: false,
@@ -19,36 +30,6 @@ const app = {
   keys: new Map(),
 };
 
-const salamanderLiteRoots = [
-  [21, 'A0'], [24, 'C1'], [27, 'D#1'], [30, 'F#1'],
-  [33, 'A1'], [36, 'C2'], [39, 'D#2'], [42, 'F#2'],
-  [45, 'A2'], [48, 'C3'], [51, 'D#3'], [54, 'F#3'],
-  [57, 'A3'], [60, 'C4'], [63, 'D#4'], [66, 'F#4'],
-  [69, 'A4'], [72, 'C5'], [75, 'D#5'], [78, 'F#5'],
-  [81, 'A5'], [84, 'C6'], [87, 'D#6'], [90, 'F#6'],
-  [93, 'A6'], [96, 'C7'], [99, 'D#7'], [102, 'F#7'],
-  [105, 'A7'], [108, 'C8'],
-];
-
-const salamanderRetunedCents = [10, 13, 11, -3, -9, -9, -11, -7, -4, 0, -6, -3, -3, -6, -3, 0, -4, -8, -8, -5, -7, -8, -12, -13, -12, -17, -17, -27, -38, -38];
-
-function createSalamanderSfz(voice = 'natural') {
-  return [
-    '<control>',
-    'default_path=/SalamanderLite/Samples/',
-    '<global>',
-    'ampeg_release=0.8',
-    'amp_veltrack=100',
-    ...salamanderLiteRoots.map(([note, name], index) => {
-      const previous = salamanderLiteRoots[index - 1]?.[0];
-      const next = salamanderLiteRoots[index + 1]?.[0];
-      const low = previous == null ? 21 : Math.ceil((previous + note) / 2);
-      const high = next == null ? 108 : Math.floor((note + next) / 2);
-      const tune = voice === 'retuned' ? salamanderRetunedCents[index] : 0;
-      return `<region> sample=${name}v8.flac lokey=${low} hikey=${high} pitch_keycenter=${note} tune=${tune}`;
-    }),
-  ].join('\n');
-}
 const pianoMidiNotes = Array.from({ length: 88 }, (_, index) => index + 21); // A0–C8
 const blackPitchClasses = new Set([1, 3, 6, 8, 10]);
 const whiteMidi = pianoMidiNotes.filter((note) => !blackPitchClasses.has(note % 12));
@@ -141,8 +122,8 @@ function midiNoteName(note) {
 }
 
 async function initializeAudio() {
-  if (app.synth) return true;
   if (app.audioInitPromise) return app.audioInitPromise;
+  if (app.synth) return !app.loading;
   app.audioInitPromise = initializeAudioOnce();
   try {
     return await app.audioInitPromise;
@@ -157,6 +138,7 @@ async function initializeAudioOnce() {
     toast('Trình duyệt này chưa hỗ trợ Web Audio. Hãy thử Chrome desktop.');
     return false;
   }
+  setLoading(true);
   let context;
   let stage = 'kiểm tra WebAssembly bundle';
   try {
@@ -177,39 +159,33 @@ async function initializeAudioOnce() {
     const { default: SfizzNode } = await import(/* @vite-ignore */ `/sfizz/sfizz-node.js?v=${assetVersion}`);
     const synth = new SfizzNode(context);
     const gain = new GainNode(context, { gain: 0.22 });
-    synth.connect(gain).connect(context.destination);
+    // SfizzNode exposes left and right as separate mono outputs.
+    const stereo = context.createChannelMerger(2);
+    synth.connect(stereo, 0, 0);
+    synth.connect(stereo, 1, 1);
+    app.setReverb = connectReverb(context, stereo, gain, Number($('#reverb').value));
+    gain.connect(context.destination);
     synth.addEventListener('processorerror', () => {
+      app.pendingLoad?.reject(new Error('AudioWorklet sfizz gặp lỗi.'));
       $('#engine-state').textContent = 'sfizz processor gặp lỗi';
       $('#session-state').textContent = 'Audio engine lỗi';
       toast('AudioWorklet sfizz gặp lỗi khi xử lý âm thanh. Mở Console của trình duyệt để xem chi tiết.');
     });
     synth.port.onmessage = (event) => {
-      if (event.data.type === 'engine_ready') {
-        $('#engine-state').textContent = 'sfizz audio đang chạy';
-        $('#session-state').textContent = 'Audio engine sẵn sàng';
-      }
-      if (event.data.type === 'engine_error') {
-        const detail = event.data.stack ? `${event.data.message}\n${event.data.stack}` : event.data.message;
-        $('#engine-state').textContent = 'sfizz WASM khởi tạo thất bại';
-        $('#session-state').textContent = 'Audio engine lỗi';
-        $('#midi-detail').textContent = `Lỗi khởi tạo WASM: ${event.data.message}`;
-        console.error('sfizz WASM initialization failed:', detail);
-        toast(`sfizz WASM không khởi tạo được: ${event.data.message}`);
-      }
-      if (event.data.numRegions != null) $('#region-count').textContent = event.data.numRegions;
-      if (event.data.activeVoices != null) $('#voice-count').textContent = event.data.activeVoices;
-      if (event.data.sfzLoaded === true) {
-        $('#midi-detail').textContent = `Đã nạp SFZ với ${event.data.numRegions} regions.`;
-      }
-      if (event.data.sfzLoaded === false) {
-        $('#midi-detail').textContent = `sfizz không nạp được cấu hình sample (${event.data.numRegions} regions).`;
-        toast('sfizz không nạp được cấu hình tiếng đàn.');
-      }
+      const data = event.data;
+      if (data.type === 'engine_error') app.pendingLoad?.reject(new Error(data.message));
+      if (data.activeVoices != null) $('#voice-count').textContent = data.activeVoices;
+      if (data.sfzLoaded === true) app.pendingLoad?.resolve(data.numRegions);
+      if (data.sfzLoaded === false) app.pendingLoad?.reject(new Error(data.message || 'sfizz không nạp được bộ tiếng.'));
     };
     app.context = context;
     app.gain = gain;
     app.synth = synth;
-    loadSfz(createSalamanderSfz($('#salamander-voice')?.value));
+    stage = 'nạp bộ tiếng piano';
+    await loadVoice($('#salamander-voice').value);
+    // Flush missed render quanta from synchronous WASM startup before the first attack.
+    await context.suspend();
+    await context.resume();
     $('#engine-state').textContent = 'sfizz audio đang chạy';
     $('#engine-state').previousElementSibling.style.background = '#568369';
     $('#session-state').textContent = 'Audio engine sẵn sàng';
@@ -221,22 +197,83 @@ async function initializeAudioOnce() {
     $('#engine-state').textContent = 'Audio engine chưa khởi tạo';
     $('#session-state').textContent = 'Lỗi khởi tạo audio';
     $('#midi-detail').textContent = `Lỗi ở bước ${stage}: ${error.message || error}`;
+    app.synth = null;
+    app.setReverb = null;
+    app.currentVoice = null;
+    app.steinwayMounted = false;
+    $('#instrument-status').textContent = 'Chưa nạp được. Chọn lại hoặc bấm Bật audio.';
     if (context && context.state !== 'closed') context.close().catch(() => {});
     toast(`Lỗi ở bước “${stage}”: ${error.message || error}`);
     return false;
+  } finally {
+    setLoading(false);
   }
 }
 
-function loadSfz(text) {
-  if (!app.synth) return;
-  const sampleRefs = [...text.matchAll(/\bsample\s*=\s*([^\s]+)/gi)].map((match) => match[1]);
-  const hasEmbeddedSalamander = text.includes('default_path=/SalamanderLite/Samples/');
-  const external = sampleRefs.filter((sample) => !sample.startsWith('*') && !hasEmbeddedSalamander);
-  app.synth.port.postMessage({ type: 'text', sfz: text });
-  if (external.length) {
-    toast('SFZ có tham chiếu sample rời. Prototype hiện chỉ hỗ trợ generator/sample nhúng; các file rời chưa được nạp.');
-  } else {
-    toast('Đang nạp cấu hình SFZ vào sfizz…');
+function setLoading(loading) {
+  app.loading = loading;
+  $('#salamander-voice').disabled = loading;
+  $('#sfz-file').disabled = loading;
+  $('#play-midi').disabled = loading || !app.midi || app.playing;
+  $('#start-audio').disabled = loading || !!app.synth;
+  $('#connect-midi').disabled = loading;
+  $('#hold-pedal').disabled = loading || !app.synth;
+}
+
+function showVoice(id, voice) {
+  $('#salamander-voice').value = id;
+  $('#instrument-name').textContent = voice.name;
+  $('#instrument-status').textContent = voice.detail;
+  $('#instrument-description').textContent = voice.description;
+}
+
+async function loadVoice(id, voice = pianoVoices[id]) {
+  showVoice(id, voice);
+  const status = $('#instrument-status');
+  let files;
+  if (id === 'steinway' && !app.steinwayMounted) {
+    status.textContent = 'Đang tải mẫu Steinway B…';
+    files = await fetchSteinwaySamples((done, total) => {
+      status.textContent = `Đang tải ${done}/${total} mẫu…`;
+    });
+  }
+  status.textContent = 'Đang nạp vào sfizz…';
+  // Wait for the worklet to finish decoding before scheduling the first MIDI note.
+  const regions = await new Promise((resolve, reject) => {
+    app.pendingLoad = { resolve, reject };
+    app.synth.port.postMessage({ type: 'text', sfz: voice.sfz, files }, files?.map(f => f.bytes.buffer) ?? []);
+  }).finally(() => { app.pendingLoad = null; });
+  if (!regions || (voice.regions && voice.regions !== regions)) {
+    throw new Error(`Bộ tiếng chỉ nạp được ${regions} vùng âm thanh.`);
+  }
+  if (files) app.steinwayMounted = true;
+  app.currentVoice = { id, voice };
+  $('#region-count').textContent = regions;
+  status.textContent = voice.detail;
+}
+
+async function changeVoice(id, voice = pianoVoices[id]) {
+  if (app.loading) return;
+  if (!app.synth) {
+    showVoice(id, voice);
+    return;
+  }
+  const previous = app.currentVoice;
+  stopMidi();
+  setLoading(true);
+  try {
+    await loadVoice(id, voice);
+  } catch (error) {
+    console.error(error);
+    try {
+      await loadVoice(previous.id, previous.voice);
+      toast(`Không nạp được ${voice.name}. ${error.message} Đã trở về ${previous.voice.name}.`);
+    } catch (restoreError) {
+      console.error(restoreError);
+      toast('Không khôi phục được âm thanh. Hãy tải lại trang.');
+    }
+  } finally {
+    setLoading(false);
   }
 }
 
@@ -246,8 +283,8 @@ function setKeyState(note, active) {
 }
 
 function noteOn(note, velocity) {
-  if (!app.synth || note < 0 || note > 127) return;
-  app.synth.port.postMessage({ type: 'note_on', number: note, value: Math.max(0.01, Math.min(1, velocity)) });
+  if (app.loading || !app.synth || note < 0 || note > 127) return;
+  app.synth.port.postMessage({ type: 'note_on', number: note, value: scaledVelocity(velocity, app.velocity) });
   app.activeNotes.add(note);
   setKeyState(note, true);
   app.noteCount += 1;
@@ -282,6 +319,7 @@ async function connectMidi() {
 
 function refreshMidiInputs() {
   const inputs = [...app.midiAccess.inputs.values()];
+  if (!inputs.length) setPedal('live', 0);
   inputs.forEach((input) => { input.onmidimessage = handleMidiMessage; });
   if (inputs.length) {
     $('#midi-state').textContent = inputs.map((input) => input.name || 'MIDI input').join(', ');
@@ -293,14 +331,15 @@ function refreshMidiInputs() {
 }
 
 function handleMidiMessage(event) {
+  if (app.loading) return;
   const [status, data1 = 0, data2 = 0] = event.data;
   const command = status & 0xf0;
   const velocity = data2 / 127;
   if (command === 0x90 && velocity > 0) noteOn(data1, velocity);
   else if (command === 0x80 || (command === 0x90 && velocity === 0)) noteOff(data1);
   else if (command === 0xb0) {
-    app.synth?.port.postMessage({ type: 'cc', number: data1, value: velocity });
-    if (data1 === 64) $('#pedal-indicator').classList.toggle('on', data2 >= 64);
+    if (data1 === 64) setPedal('live', data2);
+    else app.synth?.port.postMessage({ type: 'cc', number: data1, value: velocity });
   }
 }
 
@@ -400,22 +439,28 @@ function parseMidi(buffer) {
   };
   for (const event of events) {
     event.ms = timeAtTick(event.tick) / 1000;
+    if (event.kind === 'on') event.quarterMs = microsPerQuarter / 1000;
   }
   const duration = timeAtTick(totalTicks);
-  return { events, trackCount, noteEvents, durationMs: duration / 1000 };
+  const hasPedal = events.some(event => event.kind === 'cc' && event.note === 64);
+  return { events, ppqn, hasPedal, trackCount, noteEvents, durationMs: duration / 1000 };
 }
 
 async function loadMidi(file) {
   try {
     const result = parseMidi(await file.arrayBuffer());
+    if (app.playing) stopMidi();
     app.midi = result;
-    app.midiEvents = result.events;
+    // Keep both timelines ready so changing mode during playback takes effect immediately.
+    app.midiEvents = [...result.events, ...autoPedalEvents(result.events, result.ppqn)]
+      .sort((a, b) => a.ms - b.ms);
     app.midiDurationMs = result.durationMs;
+    updatePedalHint();
     $('#file-name').textContent = file.name;
     $('#file-meta').textContent = 'MIDI đã đọc trong trình duyệt';
     $('#midi-summary').hidden = false;
     $('#midi-summary').innerHTML = `<span>Tracks<strong>${result.trackCount}</strong></span><span>Note events<strong>${result.noteEvents}</strong></span><span>Thời lượng<strong>${formatTime(result.durationMs)}</strong></span>`;
-    $('#play-midi').disabled = false;
+    $('#play-midi').disabled = app.loading;
     $('#session-state').textContent = 'Đã tải MIDI';
     toast('Đã phân tích file MIDI. Bật audio engine để nghe.');
   } catch (error) {
@@ -443,10 +488,7 @@ async function playMidi() {
       if (!app.playing) return;
       if (event.kind === 'on') noteOn(event.note, event.value / 127);
       else if (event.kind === 'off') noteOff(event.note);
-      else {
-        app.synth?.port.postMessage({ type: 'cc', number: event.note, value: event.value / 127 });
-        if (event.note === 64) $('#pedal-indicator').classList.toggle('on', event.value >= 64);
-      }
+      else setPedal(event.kind === 'auto' ? 'automatic' : 'recorded', event.value);
     }, event.ms * scale);
     app.timers.push(timer);
   });
@@ -469,13 +511,116 @@ function stopMidi() {
   $('#timeline-fill').style.width = '0';
   if ($('#session-state').textContent === 'Đang phát MIDI') $('#session-state').textContent = 'Đã dừng';
   [...app.activeNotes].forEach(noteOff);
+  app.pedal = { recorded: 0, automatic: 0, manual: 0, live: 0 };
+  syncPedal();
+}
+
+function syncPedal() {
+  const value = pedalValue(app.pedalMode, app.pedal);
+  if (value !== app.pedalOutput) {
+    app.synth?.port.postMessage({ type: 'cc', number: 64, value: value / 127 });
+    app.pedalOutput = value;
+  }
+  $('#pedal-indicator').classList.toggle('on', value >= 64);
+  $('#hold-pedal').setAttribute('aria-pressed', String(app.pedal.manual > 0));
+}
+
+function setPedal(source, value) {
+  app.pedal[source] = value;
+  syncPedal();
+}
+
+function updatePedalHint() {
+  const hints = {
+    original: app.midi && !app.midi.hasPedal
+      ? 'File này thiếu CC64. Chọn Tự động để nối tiếng giữa các nốt.'
+      : 'Dùng pedal từ file MIDI hoặc đàn đang kết nối.',
+    auto: app.midi?.hasPedal
+      ? 'File đã có CC64. Giữ nguyên pedal của bản thu.'
+      : 'Với file thiếu CC64, pedal tự nhả theo nhịp nốt đen để hạn chế chồng âm.',
+    manual: 'Bật audio rồi giữ nút, phím cách hoặc pedal thật. Bỏ qua pedal trong file.',
+    off: 'Bỏ qua pedal trong file và trên đàn MIDI.',
+  };
+  $('#pedal-hint').textContent = hints[app.pedalMode];
+}
+
+function bindPercentControl(id, apply) {
+  const slider = $('#' + id);
+  const field = $('#' + id + '-value');
+  function setValue(value) {
+    // The range input enforces the same bounds and integer step for all inputs.
+    slider.value = value;
+    field.value = slider.value;
+    apply?.(slider.valueAsNumber);
+  }
+  slider.addEventListener('input', () => setValue(slider.value));
+  field.addEventListener('input', () => {
+    // Leave incomplete entries alone, e.g. the "7" in "75" for velocity.
+    if (field.value && field.validity.valid) {
+      slider.value = field.value;
+      apply?.(slider.valueAsNumber);
+    }
+  });
+  field.addEventListener('blur', () => setValue(field.value || slider.value));
+  field.addEventListener('keydown', event => {
+    if (event.key === 'Enter') field.blur();
+  });
+  return setValue;
+}
+
+function bindSoundControls() {
+  const setVelocity = bindPercentControl('velocity', value => { app.velocity = value; });
+  const setReverb = bindPercentControl('reverb', value => app.setReverb?.(value));
+  bindPercentControl('tempo');
+  const mode = $('#pedal-mode');
+  const hold = $('#hold-pedal');
+  const applyMode = () => {
+    app.pedalMode = mode.value;
+    hold.hidden = mode.value !== 'manual';
+    setPedal('manual', 0);
+    updatePedalHint();
+  };
+  function preset(strength, room, pedal) {
+    setVelocity(strength);
+    setReverb(room);
+    mode.value = pedal;
+    applyMode();
+  }
+  mode.addEventListener('change', () => {
+    applyMode();
+    if (mode.value === 'manual' && !hold.disabled) hold.focus({ preventScroll: true });
+  });
+  $('#warm-sound').addEventListener('click', () => preset(75, 20, 'auto'));
+  $('#reset-sound').addEventListener('click', () => preset(100, 0, 'original'));
+
+  hold.disabled = true;
+  const release = () => setPedal('manual', 0);
+  hold.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || hold.disabled) return;
+    hold.setPointerCapture(event.pointerId);
+    setPedal('manual', 127);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    hold.addEventListener(type, release);
+  }
+  window.addEventListener('keydown', event => {
+    if (app.pedalMode !== 'manual' || rootElement.hidden || hold.disabled) return;
+    if (event.code !== 'Space' && !(event.key === 'Enter' && event.target === hold)) return;
+    if (event.target.closest('input, select, textarea, [contenteditable], [data-midi]')) return;
+    event.preventDefault();
+    if (!event.repeat) setPedal('manual', 127);
+  });
+  window.addEventListener('keyup', event => {
+    if (event.code === 'Space' || event.key === 'Enter') release();
+  });
+  window.addEventListener('blur', release);
 }
 
 function bindKeyboardShortcuts() {
   const bindings = new Map([['a', 60], ['w', 61], ['s', 62], ['e', 63], ['d', 64], ['f', 65], ['t', 66], ['g', 67], ['y', 68], ['h', 69], ['u', 70], ['j', 71], ['k', 72]]);
   const held = new Set();
   window.addEventListener('keydown', (event) => {
-    if (event.repeat || event.target instanceof HTMLInputElement) return;
+    if (event.repeat || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
     const note = bindings.get(event.key.toLowerCase());
     if (note != null && !held.has(note)) { held.add(note); noteOn(note, 0.75); }
   });
@@ -503,7 +648,13 @@ function bindFileInputs() {
     if (!file) return;
     const text = await file.text();
     if (!(await initializeAudio())) return;
-    loadSfz(text);
+    await changeVoice('custom', {
+      name: file.name,
+      detail: 'SFZ tùy chỉnh',
+      description: 'Dùng generator hoặc mẫu đã nhúng. Các tệp âm thanh rời chưa được hỗ trợ.',
+      sfz: text,
+    });
+    event.target.value = '';
   });
 }
 
@@ -516,17 +667,11 @@ export function initializePlayer(element) {
   initialized = true;
   createKeyboard();
   bindKeyboardShortcuts();
+  bindSoundControls();
   bindFileInputs();
   $('#start-audio').addEventListener('click', initializeAudio);
   $('#connect-midi').addEventListener('click', connectMidi);
   $('#play-midi').addEventListener('click', playMidi);
   $('#stop-midi').addEventListener('click', stopMidi);
-  $('#tempo').addEventListener('input', (event) => { $('#tempo-value').textContent = `${event.target.value}%`; });
-  $('#salamander-voice').addEventListener('change', (event) => {
-    if (!app.synth) return;
-    stopMidi();
-    loadSfz(createSalamanderSfz(event.target.value));
-    toast(`Đang nạp Salamander ${event.target.value === 'retuned' ? 'Retuned' : 'Natural'}…`);
-  });
-
+  $('#salamander-voice').addEventListener('change', (event) => changeVoice(event.target.value));
 }

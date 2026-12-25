@@ -39,10 +39,10 @@ class SfizzProcessor extends AudioWorkletProcessor {
     this._leftBuffer = null;
     this._rightBuffer = null;
     this._activeVoices = 0;
+    this._mountedSamples = new Set();
     this.port.onmessage = this._handleMessage.bind(this);
     try {
       this._module = new Module();
-      this._synth = new this._module.SfizzWrapper(sampleRate);
       this._leftBuffer = new WASMAudioBuffer(this._module, NUM_FRAMES, 1, 1);
       this._rightBuffer = new WASMAudioBuffer(this._module, NUM_FRAMES, 1, 1);
       this.port.postMessage({ type: 'engine_ready' });
@@ -75,7 +75,7 @@ class SfizzProcessor extends AudioWorkletProcessor {
 
   _handleMessage(event) {
     const data = event.data;
-    if (!this._synth) return;
+    if (!this._synth && data.type !== 'text') return;
     switch (data.type) {
       case 'note_on':
         this._synth.noteOn(0, data.number, data.value);
@@ -92,8 +92,27 @@ class SfizzProcessor extends AudioWorkletProcessor {
       case 'pitch_wheel':
         this._synth.pitchWheel(0, data.value);
         break;
-      case 'text':
-        const sfzLoaded = this._synth.load(data.sfz);
+      case 'text': {
+        let sfzLoaded;
+        try {
+          if (data.files) {
+            this._module.FS_createPath('/', 'SteinwayB', true, true);
+            for (const { name, bytes } of data.files) {
+              if (this._mountedSamples.has(name)) continue;
+              this._module.FS_createDataFile('/SteinwayB', name, bytes, true, false, true);
+              this._mountedSamples.add(name);
+            }
+          }
+          // Hot reload can leave regions silent. Release old PCM and voice state,
+          // keeping the WASM module and its compressed sample files mounted.
+          this._synth?.delete();
+          this._synth = null;
+          this._synth = new this._module.SfizzWrapper(sampleRate);
+          sfzLoaded = this._synth.load(data.sfz);
+        } catch (error) {
+          this.port.postMessage({ sfzLoaded: false, message: error.message });
+          break;
+        }
         const usedCCs = this._synth.usedCCs();
         for (let i = 0; i < usedCCs.size(); i++) {
           const cc = usedCCs.get(i);
@@ -111,8 +130,10 @@ class SfizzProcessor extends AudioWorkletProcessor {
           const ccDefault = this._synth.ccDefault(cc);
           this.port.postMessage({ cc: cc, label: ccLabel, value: ccValue, default: ccDefault });
         }
+        usedCCs.delete();
         this.port.postMessage({ sfzLoaded, numRegions: this._synth.numRegions() });
         break;
+      }
       case 'num_regions':
         this.port.postMessage({ numRegions: this._synth.numRegions() });
         break;
